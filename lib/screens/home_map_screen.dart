@@ -7,6 +7,7 @@ import '../data/mock_bus_data.dart';
 import '../models/bus_models.dart';
 import '../services/bus_service.dart';
 import 'line_detail_screen.dart';
+import 'trip_planner_screen.dart';
 
 /// Écran principal Vue 1 : Carte interactive, géolocalisation et arrêt le plus proche.
 class HomeMapScreen extends StatefulWidget {
@@ -165,6 +166,16 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
         backgroundColor: const Color(0xFF1565C0), // Bleu transport
         elevation: 2,
         actions: [
+          IconButton(
+            tooltip: 'Planificateur d\'itinéraire (Vue 3)',
+            icon: const Icon(Icons.alt_route_rounded, color: Colors.white),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const TripPlannerScreen()),
+              );
+            },
+          ),
           IconButton(
             tooltip: 'Recentrer sur Sousse',
             icon: const Icon(Icons.location_city, color: Colors.white),
@@ -351,6 +362,53 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
 
                     // Carte : Arrêt le plus proche
                     _buildNearestStopCard(theme),
+
+                    const SizedBox(height: 12),
+
+                    // Raccourci vers le calculateur de trajet (Vue 3)
+                    InkWell(
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const TripPlannerScreen()),
+                        );
+                      },
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE8F0FE),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFBDD7FF)),
+                        ),
+                        child: const Row(
+                          children: [
+                            Icon(Icons.alt_route_rounded, color: Color(0xFF1565C0), size: 22),
+                            SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Planificateur & Estimation de Trajet',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                      color: Color(0xFF1565C0),
+                                    ),
+                                  ),
+                                  Text(
+                                    'Estimez temps d\'attente, trajet et tarif (Vue 3)',
+                                    style: TextStyle(fontSize: 11, color: Colors.black54),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Icon(Icons.arrow_forward_ios_rounded, size: 14, color: Color(0xFF1565C0)),
+                          ],
+                        ),
+                      ),
+                    ),
 
                     const SizedBox(height: 14),
 

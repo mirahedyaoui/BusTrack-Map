@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../models/bus_models.dart';
 import '../services/bus_service.dart';
+import 'trip_planner_screen.dart';
 
 /// Écran Vue 2 : Visualisation détaillée d'une ligne de bus.
 /// Reçoit l'objet [line] passé en argument depuis l'écran précédent.
@@ -97,6 +98,18 @@ class _LineDetailScreenState extends State<LineDetailScreen> {
         backgroundColor: const Color(0xFF1565C0),
         iconTheme: const IconThemeData(color: Colors.white),
         actions: [
+          IconButton(
+            tooltip: 'Calculer un trajet sur cette ligne (Vue 3)',
+            icon: const Icon(Icons.alt_route_rounded, color: Colors.white),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => TripPlannerScreen(initialLine: widget.line),
+                ),
+              );
+            },
+          ),
           IconButton(
             tooltip: 'Actualiser la position du bus',
             icon: const Icon(Icons.refresh, color: Colors.white),
