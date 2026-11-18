@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import '../data/mock_bus_data.dart';
 import '../models/bus_models.dart';
 import '../services/bus_service.dart';
+import 'line_detail_screen.dart';
 
 /// Écran principal Vue 1 : Carte interactive, géolocalisation et arrêt le plus proche.
 class HomeMapScreen extends StatefulWidget {
@@ -543,12 +544,11 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
           ),
         ),
         onTap: () {
-          // Temporaire pour T4 : affichage d'un SnackBar (la navigation vers Vue 2 sera en T5)
-          ScaffoldMessenger.of(context).hideCurrentSnackBar();
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Ligne ${line.number} sélectionnée : ${line.name}'),
-              duration: const Duration(seconds: 2),
+          // Navigation vers la Vue 2 avec transmission de la ligne sélectionnée
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => LineDetailScreen(line: line),
             ),
           );
         },
@@ -604,7 +604,7 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
                 spacing: 8,
                 children: linesServingStop
                     .map(
-                      (l) => Chip(
+                      (l) => ActionChip(
                         avatar: CircleAvatar(
                           backgroundColor: const Color(0xFF1565C0),
                           child: Text(
@@ -613,6 +613,15 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
                           ),
                         ),
                         label: Text(l.name, style: const TextStyle(fontSize: 12)),
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => LineDetailScreen(line: l),
+                            ),
+                          );
+                        },
                       ),
                     )
                     .toList(),
