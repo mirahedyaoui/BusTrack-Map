@@ -1,11 +1,13 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../data/mock_bus_data.dart';
 import '../models/bus_models.dart';
 import '../services/bus_service.dart';
+import '../services/storage_service.dart';
 import 'line_detail_screen.dart';
 
-/// Écran Vue 3 : Calculateur d'itinéraire départ / arrivée et estimation de trajet.
+/// Écran Vue 3 : Calculateur d'itinéraire départ / arrivée et gestion des favoris persistants.
 /// Traite les cas négatifs (départ == arrivée, champs vides, hors service).
 class TripPlannerScreen extends StatefulWidget {
   final BusLine? initialLine;
@@ -18,6 +20,7 @@ class TripPlannerScreen extends StatefulWidget {
 
 class _TripPlannerScreenState extends State<TripPlannerScreen> {
   final BusService _busService = BusService();
+  final StorageService _storageService = StorageService();
   final List<BusLine> _lines = mockBusLines;
 
   BusLine? _selectedLine;
@@ -34,6 +37,13 @@ class _TripPlannerScreenState extends State<TripPlannerScreen> {
   int _totalEstimatedMinutes = 0;
   double _ticketPrice = 0.0;
 
+  // Gestion des favoris persistants et de l'alerte (T7)
+  List<BusStop> _favoriteStops = [];
+  Timer? _alertTimer;
+  int _remainingAlertSeconds = 0;
+  bool _isAlertActive = false;
+  String? _alertStationName;
+
   @override
   void initState() {
     super.initState();
@@ -44,6 +54,143 @@ class _TripPlannerScreenState extends State<TripPlannerScreen> {
         _selectedEndStop = widget.initialLine!.stops.last;
       }
     }
+    _loadFavoriteStops();
+  }
+
+  @override
+  void dispose() {
+    // Annulation impérative du Timer pour éviter toute fuite mémoire
+    _alertTimer?.cancel();
+    super.dispose();
+  }
+
+  /// Charge la liste des stations favorites enregistrées dans SharedPreferences
+  Future<void> _loadFavoriteStops() async {
+    final favIds = await _storageService.getFavoriteStopIds();
+    final allStops = getAllUniqueStops();
+    if (mounted) {
+      setState(() {
+        _favoriteStops = allStops.where((s) => favIds.contains(s.id)).toList();
+      });
+    }
+  }
+
+  /// Supprime une station des favoris
+  Future<void> _removeFavorite(BusStop stop) async {
+    await _storageService.toggleFavoriteStop(stop.id);
+    await _loadFavoriteStops();
+    if (mounted) {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Station "${stop.name}" retirée des favoris'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  /// Démarre le compte à rebours d'alerte avant le départ du bus
+  void _startBusAlert(BusStop stop, int seconds) {
+    _alertTimer?.cancel();
+
+    setState(() {
+      _isAlertActive = true;
+      _alertStationName = stop.name;
+      _remainingAlertSeconds = seconds;
+    });
+
+    _alertTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_remainingAlertSeconds > 1) {
+        setState(() {
+          _remainingAlertSeconds--;
+        });
+      } else {
+        timer.cancel();
+        setState(() {
+          _remainingAlertSeconds = 0;
+          _isAlertActive = false;
+        });
+        _showAlertReachedDialog(stop);
+      }
+    });
+
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Alerte activée pour "${stop.name}" (${_formatTimer(seconds)})'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  /// Arrête manuellement l'alerte
+  void _stopAlert() {
+    _alertTimer?.cancel();
+    setState(() {
+      _isAlertActive = false;
+      _remainingAlertSeconds = 0;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Alerte annulée'),
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
+
+  /// Affiche le dialogue visuel quand le compte à rebours atteint 0
+  void _showAlertReachedDialog(BusStop stop) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(Icons.notifications_active_rounded, color: Colors.orange, size: 28),
+            SizedBox(width: 8),
+            Text('Alerte Bus !', style: TextStyle(fontWeight: FontWeight.bold)),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Le bus arrive à la station :',
+              style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              stop.name,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Préparez-vous à monter ! Le bus entre en gare.',
+              style: TextStyle(fontSize: 14),
+            ),
+          ],
+        ),
+        actions: [
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1565C0)),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Compris'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatTimer(int totalSec) {
+    final m = (totalSec ~/ 60).toString().padLeft(2, '0');
+    final s = (totalSec % 60).toString().padLeft(2, '0');
+    return '$m:$s';
   }
 
   /// Appelé lors du changement de ligne de bus
@@ -469,6 +616,26 @@ class _TripPlannerScreenState extends State<TripPlannerScreen> {
 
                       const SizedBox(height: 16),
 
+                      // Bouton d'alerte départ
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.orange.shade800,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        onPressed: () {
+                          // Démarre l'alerte sur l'arrêt de départ (ex: temps d'attente ou 60s pour la démo)
+                          final wait = (_nextBusWaitMinutes != null && _nextBusWaitMinutes! > 0)
+                              ? _nextBusWaitMinutes! * 60
+                              : 60;
+                          _startBusAlert(_selectedStartStop!, wait);
+                        },
+                        icon: const Icon(Icons.add_alarm_rounded),
+                        label: const Text('Activer alerte départ pour ce trajet'),
+                      ),
+
+                      const SizedBox(height: 8),
+
                       // Raccourci vers la Vue 2
                       OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
@@ -494,14 +661,73 @@ class _TripPlannerScreenState extends State<TripPlannerScreen> {
 
             const SizedBox(height: 24),
 
-            // 5. Zone réservée aux Stations Favorites (connectée en T7)
+            // 5. Zone de l'alerte en direct (si active)
+            if (_isAlertActive)
+              Container(
+                margin: const EdgeInsets.only(bottom: 16),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.orange.shade50,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.orange.shade400, width: 2),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Colors.black12,
+                      blurRadius: 6,
+                      offset: Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.orange.shade800,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.timer_outlined,
+                        color: Colors.white,
+                        size: 28,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Alerte active : $_alertStationName',
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Arrivée du bus dans : ${_formatTimer(_remainingAlertSeconds)}',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.orange.shade900,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Arrêter l\'alerte',
+                      icon: const Icon(Icons.cancel_rounded, color: Colors.red, size: 28),
+                      onPressed: _stopAlert,
+                    ),
+                  ],
+                ),
+              ),
+
+            // 6. Section des Stations Favorites (connectée à SharedPreferences)
             Card(
-              elevation: 0,
+              elevation: 2,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
-                side: BorderSide(color: Colors.grey.shade300),
               ),
-              color: Colors.grey.shade50,
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
                 child: Column(
@@ -509,39 +735,95 @@ class _TripPlannerScreenState extends State<TripPlannerScreen> {
                   children: [
                     Row(
                       children: [
-                        Icon(Icons.bookmark_border_rounded, color: Colors.grey.shade700),
+                        const Icon(Icons.favorite, color: Colors.red, size: 22),
                         const SizedBox(width: 8),
                         Text(
-                          'Stations Favorites & Alertes',
-                          style: TextStyle(
+                          'Mes Stations Favorites',
+                          style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                            color: Colors.grey.shade800,
+                            color: Colors.black87,
                           ),
                         ),
                         const Spacer(),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                           decoration: BoxDecoration(
-                            color: Colors.blue.shade100,
+                            color: Colors.red.shade100,
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
-                            'Étape T7',
+                            '${_favoriteStops.length}',
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: 12,
                               fontWeight: FontWeight.bold,
-                              color: Colors.blue.shade900,
+                              color: Colors.red.shade900,
                             ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Cet espace accueillera la sauvegarde locale de vos stations favorites (via SharedPreferences) et le compte à rebours d\'alerte avant l\'arrivée du bus.',
-                      style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
-                    ),
+                    const SizedBox(height: 10),
+                    if (_favoriteStops.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade100,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Row(
+                          children: [
+                            Icon(Icons.info_outline, color: Colors.grey),
+                            SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Aucune station favorite enregistrée. Cliquez sur le cœur d\'un arrêt sur la carte pour l\'ajouter ici.',
+                                style: TextStyle(color: Colors.black54, fontSize: 12.5),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      ListView.separated(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: _favoriteStops.length,
+                        separatorBuilder: (context, index) => const Divider(height: 12),
+                        itemBuilder: (context, index) {
+                          final stop = _favoriteStops[index];
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: Colors.red.shade50,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.place, color: Colors.red, size: 20),
+                            ),
+                            title: Text(
+                              stop.name,
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                            ),
+                            subtitle: Text('Zone : ${stop.zone}', style: const TextStyle(fontSize: 12)),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  icon: const Icon(Icons.alarm_add_rounded, color: Colors.orange, size: 22),
+                                  tooltip: 'Lancer alerte (60s)',
+                                  onPressed: () => _startBusAlert(stop, 60),
+                                ),
+                                IconButton(
+                                  icon: const Icon(Icons.delete_outline, color: Colors.red, size: 22),
+                                  tooltip: 'Supprimer des favoris',
+                                  onPressed: () => _removeFavorite(stop),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
                   ],
                 ),
               ),

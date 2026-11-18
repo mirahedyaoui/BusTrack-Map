@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../models/bus_models.dart';
 import '../services/bus_service.dart';
+import '../services/storage_service.dart';
 import 'trip_planner_screen.dart';
 
 /// Écran Vue 2 : Visualisation détaillée d'une ligne de bus.
@@ -20,10 +21,12 @@ class LineDetailScreen extends StatefulWidget {
 class _LineDetailScreenState extends State<LineDetailScreen> {
   final MapController _mapController = MapController();
   final BusService _busService = BusService();
+  final StorageService _storageService = StorageService();
 
   late DateTime _currentTime;
   late LatLng _busPosition;
   int? _nextBusMinutes;
+  Set<String> _favoriteStopIds = {};
 
   @override
   void initState() {
@@ -31,6 +34,35 @@ class _LineDetailScreenState extends State<LineDetailScreen> {
     _currentTime = DateTime.now();
     _busPosition = _busService.estimateBusPosition(widget.line, _currentTime);
     _nextBusMinutes = _busService.estimateNextBusMinutes(widget.line, _currentTime);
+    _loadFavorites();
+  }
+
+  /// Charge les favoris depuis SharedPreferences
+  Future<void> _loadFavorites() async {
+    final ids = await _storageService.getFavoriteStopIds();
+    if (mounted) {
+      setState(() => _favoriteStopIds = ids.toSet());
+    }
+  }
+
+  /// Bascule l'état favori d'un arrêt avec notification visuelle
+  Future<void> _toggleFavorite(BusStop stop) async {
+    final isNowFav = await _storageService.toggleFavoriteStop(stop.id);
+    await _loadFavorites();
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isNowFav
+                ? 'Station "${stop.name}" ajoutée aux favoris'
+                : 'Station "${stop.name}" retirée des favoris',
+          ),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
   }
 
   /// Recalcule la position virtuelle du bus et le prochain passage en fonction de l'heure courante.
@@ -438,6 +470,19 @@ class _LineDetailScreenState extends State<LineDetailScreen> {
                                 ),
                               ],
                             ),
+                          ),
+                          IconButton(
+                            icon: Icon(
+                              _favoriteStopIds.contains(stop.id)
+                                  ? Icons.favorite
+                                  : Icons.favorite_border,
+                              size: 20,
+                              color: _favoriteStopIds.contains(stop.id)
+                                  ? Colors.red
+                                  : Colors.grey.shade400,
+                            ),
+                            tooltip: 'Favori',
+                            onPressed: () => _toggleFavorite(stop),
                           ),
                           const Icon(Icons.chevron_right, size: 18, color: Colors.grey),
                         ],

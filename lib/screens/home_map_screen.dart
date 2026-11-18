@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import '../data/mock_bus_data.dart';
 import '../models/bus_models.dart';
 import '../services/bus_service.dart';
+import '../services/storage_service.dart';
 import 'line_detail_screen.dart';
 import 'trip_planner_screen.dart';
 
@@ -20,6 +21,7 @@ class HomeMapScreen extends StatefulWidget {
 class _HomeMapScreenState extends State<HomeMapScreen> {
   final MapController _mapController = MapController();
   final BusService _busService = BusService();
+  final StorageService _storageService = StorageService();
 
   // Coordonnées par défaut au centre de Sousse
   static const LatLng _defaultCenterSousse = LatLng(35.8256, 10.6084);
@@ -32,12 +34,42 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
   bool _isLoadingGps = false;
   String? _gpsErrorMessage;
   NearestStopResult? _nearestStopResult;
+  Set<String> _favoriteStopIds = {};
 
   @override
   void initState() {
     super.initState();
     // Tentative de localisation GPS automatique au démarrage
     _initUserLocation();
+    _loadFavorites();
+  }
+
+  /// Charge les favoris depuis SharedPreferences
+  Future<void> _loadFavorites() async {
+    final ids = await _storageService.getFavoriteStopIds();
+    if (mounted) {
+      setState(() => _favoriteStopIds = ids.toSet());
+    }
+  }
+
+  /// Bascule l'état favori d'un arrêt avec notification visuelle
+  Future<void> _toggleFavorite(BusStop stop) async {
+    final isNowFav = await _storageService.toggleFavoriteStop(stop.id);
+    await _loadFavorites();
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isNowFav
+                ? 'Station "${stop.name}" ajoutée aux favoris'
+                : 'Station "${stop.name}" retirée des favoris',
+          ),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
   }
 
   /// Initialise la position de l'utilisateur via le capteur GPS.
@@ -505,15 +537,35 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
             ],
           ),
           const SizedBox(height: 8),
-          Text(
-            stop.name,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: Colors.black87,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  stop.name,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.black87,
+                  ),
+                ),
+              ),
+              IconButton(
+                icon: Icon(
+                  _favoriteStopIds.contains(stop.id)
+                      ? Icons.favorite
+                      : Icons.favorite_border,
+                  color: _favoriteStopIds.contains(stop.id)
+                      ? Colors.red
+                      : Colors.grey.shade600,
+                ),
+                tooltip: _favoriteStopIds.contains(stop.id)
+                    ? 'Retirer des favoris'
+                    : 'Ajouter aux favoris',
+                onPressed: () => _toggleFavorite(stop),
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           Row(
             children: [
               const Icon(Icons.directions_walk, size: 16, color: Colors.grey),
@@ -644,6 +696,21 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      _favoriteStopIds.contains(stop.id)
+                          ? Icons.favorite
+                          : Icons.favorite_border,
+                      color: _favoriteStopIds.contains(stop.id)
+                          ? Colors.red
+                          : Colors.grey.shade600,
+                    ),
+                    tooltip: 'Favori',
+                    onPressed: () {
+                      _toggleFavorite(stop);
+                      Navigator.pop(ctx);
+                    },
                   ),
                 ],
               ),
