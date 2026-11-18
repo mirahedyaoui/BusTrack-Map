@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'screens/home_map_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -15,51 +16,23 @@ class BusTrackApp extends StatelessWidget {
       title: 'BusTrack Map',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
         useMaterial3: true,
-      ),
-      home: const TempHomeScreen(),
-    );
-  }
-}
-
-/// Écran d'accueil temporaire pour la validation de la Tâche 1.
-class TempHomeScreen extends StatelessWidget {
-  const TempHomeScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('BusTrack Map'),
-        centerTitle: true,
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-      ),
-      body: const Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.directions_bus_rounded,
-              size: 80,
-              color: Colors.indigo,
-            ),
-            SizedBox(height: 16),
-            Text(
-              'Bienvenue sur BusTrack Map',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            SizedBox(height: 8),
-            Text(
-              'Initialisation Tâche 1 réussie',
-              style: TextStyle(color: Colors.grey),
-            ),
-          ],
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF1565C0), // Bleu transport
+          brightness: Brightness.light,
+        ),
+        appBarTheme: const AppBarTheme(
+          elevation: 2,
+          centerTitle: false,
+        ),
+        cardTheme: CardThemeData(
+          elevation: 1,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
       ),
+      home: const HomeMapScreen(),
     );
   }
 }
